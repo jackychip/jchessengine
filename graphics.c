@@ -3,10 +3,13 @@
 #include "graphics.h"
 #include "raylib.h"
 #include "board.h"
+#include "rules.h"
 
 const int SCREEN_HEIGHT = 600;
 const int SCREEN_WIDTH = 600;
 const int PIECE_SIZE = 65;
+
+InputState input_state = { 0, -1, {EMPTY, NONE} };
 
 void init_graphics() {
     const char *paths[3][7] = {
@@ -41,6 +44,42 @@ void init_graphics() {
     }
 }
 
+void handle_input(Board *board) {
+    int sq_height = SCREEN_HEIGHT / 8;
+    int sq_width = SCREEN_WIDTH / 8;
+
+    Vector2 mouse = GetMousePosition();
+    int file = (int) mouse.x / sq_width;
+    int rank = 7 - (int) mouse.y / sq_height;
+    int square = rank * 8 + file;
+
+    bool in_bounds = file >= 0 && file <= 7 && rank >= 0 && rank <= 7;
+
+    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON) && in_bounds) {
+        Piece piece = board->squares[square];
+        if (piece.piece != EMPTY) {
+            input_state.dragging = 1;
+            input_state.from_square = square;
+            input_state.held_piece = piece;
+
+            board->squares[square] = (Piece){EMPTY, NONE};
+        }
+    }
+
+    if(IsMouseButtonReleased(MOUSE_LEFT_BUTTON) && input_state.dragging) {
+        input_state.dragging = 0;
+        if (in_bounds) {
+            board->squares[square] = input_state.held_piece;
+        } 
+        else {
+            board->squares[input_state.from_square] = input_state.held_piece;
+        }
+
+        input_state.held_piece = (Piece) {EMPTY, NONE};
+        input_state.from_square = -1;
+    }
+}
+
 void draw_board(Board *board) {
 
     Color board_green = GetColor(0x739552ff);
@@ -63,7 +102,15 @@ void draw_board(Board *board) {
         DrawTexture(texture, x, y, WHITE);
     }
 
+    if(input_state.dragging) {
+        Texture2D texture = piece_textures[input_state.held_piece.color][input_state.held_piece.piece];
+        Vector2 mouse = GetMousePosition();
+
+        DrawTexture(texture, (int)mouse.x - texture.width  / 2, (int)mouse.y - texture.height / 2, WHITE);
+    }
+
 }
+
 
 void deinit_graphics() {
     for (int color = C_WHITE; color <= C_BLACK; color++) {

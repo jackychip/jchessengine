@@ -2,20 +2,21 @@
 #include "graphics.h"
 #include "raylib.h"
 
-Board board;
-
 int main(void)
 {   
+    Board board;
     
     InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "jchess");
     
     init_board(&board);
+
     init_graphics();
 
     SetTargetFPS(60);
     
     while (!WindowShouldClose())
     {
+        handle_input(&board);
        
         BeginDrawing();
 
