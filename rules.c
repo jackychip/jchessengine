@@ -1,5 +1,6 @@
 #include <stdbool.h>
 #include <stdlib.h>
+#include <string.h>
 #include "board.h"
 #include "rules.h"
 
@@ -31,7 +32,7 @@ void precompute_move_data() {
     }
 }
 
-void generate_moves(Board *board) {
+void generate_moves_raw(Board *board) {
     for (int sq = 0; sq < 64; sq++) {
         Piece piece = board->squares[sq];
         if (piece.piece != EMPTY && piece.color == board->side_to_move) {
@@ -41,7 +42,7 @@ void generate_moves(Board *board) {
             if (piece.piece == KNIGHT) {
                 generate_knight_moves(board, sq);
             }
-            if (piece.piece == PAWN) {
+            if (piece.piece == PAWN) {  
                 generate_pawn_moves(board, sq);
             }
             if (piece.piece == KING) {
@@ -49,6 +50,11 @@ void generate_moves(Board *board) {
             }
         }
     }
+}
+
+void generate_moves(Board *board) {
+    generate_moves_raw(board);
+    filter_illegal_moves(board);
 }
 
 void generate_knight_moves(Board *board, int sq) {
@@ -149,4 +155,77 @@ void generate_king_moves(Board *board, int sq) {
 
         *ptr++ = (Move){sq, target_sq};
     }
+}
+
+void filter_illegal_moves(Board *board) {
+    int color = board->side_to_move;
+    int num = ptr - moves;
+    Move legal[256];
+    int count = 0;
+
+    for (int i = 0; i < num; i++) {
+        Board copy = *board;
+        copy.squares[moves[i].to_sq] = copy.squares[moves[i].from_sq];
+        copy.squares[moves[i].from_sq] = (Piece){EMPTY, NONE};
+
+        if (!is_in_check(&copy, color)) {
+            legal[count++] = moves[i];
+        }
+    }
+
+    memcpy(moves, legal, count * sizeof(Move));
+    ptr = moves + count;
+}
+
+int find_king(Board *board, int color) {
+    for (int i = 0; i < 64; i++) {
+        if (board->squares[i].piece == KING && board->squares[i].color == color) return i;
+    }
+    return -1;
+}
+
+bool sq_is_attacked(Board *board, int sq, int by_color) {
+    Move saved[256];
+    int count = ptr - moves;
+    memcpy(saved, moves, count * sizeof(Move));
+    Move *saved_ptr = ptr;
+
+    Board copy = *board;
+    copy.side_to_move = by_color;
+    ptr = moves;
+    generate_moves_raw(&copy);
+
+    bool attacked = false;
+    int num = ptr - moves;
+    for (int i = 0; i < num; i++) {
+        if (moves[i].to_sq == sq) {
+            attacked = true;
+            break;
+        }
+    }
+
+    memcpy(moves, saved, count * sizeof(Move));
+    ptr = saved_ptr;
+
+    return attacked;
+}
+
+bool is_in_check(Board *board, int color) {
+    int king_sq = find_king(board, color);
+    int enemy = color == C_WHITE ? C_BLACK : C_WHITE;
+    return sq_is_attacked(board, king_sq, enemy);
+}
+
+bool is_checkmate(Board *board) {
+    ptr = moves;
+    generate_moves(board);
+    int num = ptr - moves;
+    return num == 0 && is_in_check(board, board->side_to_move);
+}
+
+bool is_stalemate(Board *board) {
+    ptr = moves;
+    generate_moves(board);
+    int num = ptr - moves;
+    return num == 0 && !is_in_check(board, board->side_to_move);
 }
