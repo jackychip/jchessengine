@@ -6,9 +6,9 @@
 
 extern const int SCREEN_HEIGHT;
 extern const int SCREEN_WIDTH;
-const int PIECE_SIZE;
+extern const int PIECE_SIZE;
 
-Texture2D piece_textures[2][7];
+extern Texture2D piece_textures[3][7];
 
 typedef struct {
     int dragging;

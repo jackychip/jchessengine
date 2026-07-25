@@ -50,7 +50,7 @@ void init_board(Board *board) {
     board->b_castle_king = false;
     board->b_castle_queen = false;
 
-    char fen[] = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
+    char fen[] = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
     load_position_from_fen(board, fen);
 }
 

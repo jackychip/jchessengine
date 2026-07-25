@@ -1,6 +1,7 @@
 #include "board.h"
 #include "graphics.h"
 #include "raylib.h"
+#include "rules.h"
 
 int main(void)
 {   
@@ -9,6 +10,7 @@ int main(void)
     InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "jchess");
     
     init_board(&board);
+    precompute_move_data();
 
     init_graphics();
 
@@ -22,7 +24,6 @@ int main(void)
 
             ClearBackground(RAYWHITE);
             draw_board(&board);
-
 
         EndDrawing();
         
