@@ -11,8 +11,10 @@ const int SCREEN_HEIGHT = 600;
 const int SCREEN_WIDTH = 600;
 const int PIECE_SIZE = 65;
 
-InputState input_state = { 0, -1, {EMPTY, NONE} };
+InputState input_state = { 0, -1, {EMPTY, NONE}, false, {0, 0, EMPTY} };
 Texture2D piece_textures[3][7];
+
+static const PieceType promo_options[4] = {QUEEN, ROOK, BISHOP, KNIGHT};
 
 void init_graphics() {
     const char *paths[3][7] = {
@@ -48,6 +50,8 @@ void init_graphics() {
 }
 
 void handle_input(Board *board) {
+    if (board->game_state != GAME_ONGOING) return;
+
     int sq_height = SCREEN_HEIGHT / 8;
     int sq_width = SCREEN_WIDTH / 8;
 
@@ -58,14 +62,31 @@ void handle_input(Board *board) {
 
     bool in_bounds = file >= 0 && file <= 7 && rank >= 0 && rank <= 7;
 
+    if (input_state.promoting) {
+        if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
+            int to = input_state.pending_move.to_sq;
+            int step = (to / 8 == 7) ? -8 : 8;
+
+            for (int i = 0; i < 4; i++) {
+                if (in_bounds && square == to + step * i) {
+                    input_state.pending_move.promotion = promo_options[i];
+                    apply_move(board, input_state.pending_move);
+                    board->game_state = get_game_state(board);
+                    break;
+                }
+            }
+            input_state.promoting = false;   // click off the picker cancels
+        }
+        return;
+    }
+
     if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON) && in_bounds) {
         Piece piece = board->squares[square];
-        if (piece.piece != EMPTY) {
+        if (piece.piece != EMPTY && piece.color == board->side_to_move) {
             input_state.dragging = 1;
             input_state.from_square = square;
             input_state.held_piece = piece;
 
-            ptr = moves;
             generate_moves(board);
 
             // board->squares[square] = (Piece){EMPTY, NONE};
@@ -75,30 +96,17 @@ void handle_input(Board *board) {
     if(IsMouseButtonReleased(MOUSE_LEFT_BUTTON) && input_state.dragging) {
         input_state.dragging = 0;
 
-        bool move_made = false;
         if (in_bounds) {
             int num_moves = ptr - moves;
             for (int i = 0; i < num_moves; i++) {
                 if (moves[i].from_sq == input_state.from_square && moves[i].to_sq == square) {
-                    board->squares[input_state.from_square] = (Piece){EMPTY, NONE};
-                    board->squares[square] = input_state.held_piece;
-                    board->side_to_move = board->side_to_move == C_WHITE ? C_BLACK : C_WHITE;
-
-                    int dir = input_state.held_piece.color == C_WHITE ? 1 : -1;
-
-                    // en passant capture 
-                    if (square == board->en_passant_sq && input_state.held_piece.piece == PAWN) {
-                        board->squares[square - dir * 8] = (Piece){EMPTY, NONE};
-                    }
-
-                    // set or clear en passant square for next turn
-                    if (input_state.held_piece.piece == PAWN && abs(square - input_state.from_square) == 16) {
-                        board->en_passant_sq = (input_state.from_square + square) / 2;
+                    if (moves[i].promotion != EMPTY) {
+                        input_state.promoting = true;
+                        input_state.pending_move = moves[i];
                     } else {
-                        board->en_passant_sq = -1;
+                        apply_move(board, moves[i]);
+                        board->game_state = get_game_state(board);
                     }
-
-                    move_made = true;
                     break;
                 }
             }
@@ -127,6 +135,16 @@ void draw_board(Board *board) {
         for (int i = 0; i < num_moves; i++) {
             if (moves[i].from_sq == input_state.from_square) {
                 int to = moves[i].to_sq;
+
+                bool already = false;
+                for (int j = 0; j < i; j++) {
+                    if (moves[j].from_sq == input_state.from_square && moves[j].to_sq == to) {
+                        already = true;
+                        break;
+                    }
+                }
+                if (already) continue;
+
                 int f = to % 8;
                 int r = to / 8;
                 DrawRectangle(sq_width * f, sq_height * (7 - r), sq_width, sq_height,
@@ -154,8 +172,38 @@ void draw_board(Board *board) {
         DrawTexture(texture, (int)mouse.x - texture.width  / 2, (int)mouse.y - texture.height / 2, WHITE);
     }
 
-}
+    if (input_state.promoting) {
+        DrawRectangle(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, (Color){0, 0, 0, 120});
 
+        int to = input_state.pending_move.to_sq;
+        int step = (to / 8 == 7) ? -8 : 8;
+        ColorType color = (to / 8 == 7) ? C_WHITE : C_BLACK;
+
+        for (int i = 0; i < 4; i++) {
+            int sq = to + step * i;
+            int x = sq_width * (sq % 8);
+            int y = sq_height * (7 - sq / 8);
+
+            DrawRectangle(x, y, sq_width, sq_height, RAYWHITE);
+            DrawRectangleLines(x, y, sq_width, sq_height, GRAY);
+
+            Texture2D t = piece_textures[color][promo_options[i]];
+            DrawTexture(t, x + (sq_width - PIECE_SIZE) / 2,
+                           y + (sq_height - PIECE_SIZE) / 2, WHITE);
+        }
+    }
+
+    if (board->game_state != GAME_ONGOING) {
+        const char *text = board->game_state == GAME_STALEMATE
+            ? "Stalemate"
+            : (board->side_to_move == C_WHITE ? "Black wins" : "White wins");
+
+        DrawRectangle(0, SCREEN_HEIGHT / 2 - 40, SCREEN_WIDTH, 80, (Color){0, 0, 0, 180});
+        int w = MeasureText(text, 40);
+        DrawText(text, (SCREEN_WIDTH - w) / 2, SCREEN_HEIGHT / 2 - 20, 40, RAYWHITE);
+    }
+
+}
 
 void deinit_graphics() {
     for (int color = C_WHITE; color <= C_BLACK; color++) {

@@ -1,6 +1,7 @@
 #ifndef GRAPHICS_H
 #define GRAPHICS_H
 
+#include "rules.h"
 #include "board.h"
 #include "raylib.h"
 
@@ -14,6 +15,8 @@ typedef struct {
     int dragging;
     int from_square;
     Piece held_piece;
+    bool promoting;
+    Move pending_move;
 } InputState;
 
 extern InputState input_state;

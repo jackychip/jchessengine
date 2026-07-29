@@ -6,6 +6,12 @@
 typedef enum { EMPTY, PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING } PieceType;
 typedef enum { NONE, C_WHITE, C_BLACK } ColorType;
 
+typedef enum {
+    GAME_ONGOING,
+    GAME_CHECKMATE,
+    GAME_STALEMATE
+} GameState;
+
 typedef struct {
     PieceType piece;
     ColorType color;
@@ -14,6 +20,7 @@ typedef struct {
 typedef struct {
     Piece squares[64];
     ColorType side_to_move;
+    GameState game_state;
     bool w_castle_king;
     bool w_castle_queen;
     bool b_castle_king;

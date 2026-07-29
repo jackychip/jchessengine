@@ -32,6 +32,68 @@ void precompute_move_data() {
     }
 }
 
+void apply_move(Board *board, Move move) {
+    Piece moving  = board->squares[move.from_sq];
+    Piece captured = board->squares[move.to_sq];
+    int dir = moving.color == C_WHITE ? 1 : -1;
+
+    // en passant capture
+    if (moving.piece == PAWN && move.to_sq == board->en_passant_sq) {
+        board->squares[move.to_sq - dir * 8] = (Piece){EMPTY, NONE};
+    }
+
+    board->squares[move.to_sq] = moving;
+    board->squares[move.from_sq] = (Piece){EMPTY, NONE};
+
+    if (move.promotion != EMPTY) {
+        board->squares[move.to_sq].piece = move.promotion;
+    }
+
+    // castling
+    if (moving.piece == KING && abs(move.to_sq - move.from_sq) == 2) {
+        int base = moving.color == C_WHITE ? 0 : 56;
+        if (move.to_sq == base + 6) {
+            board->squares[base + 5] = board->squares[base + 7];
+            board->squares[base + 7] = (Piece){EMPTY, NONE};
+        } else {
+            board->squares[base + 3] = board->squares[base + 0];
+            board->squares[base + 0] = (Piece){EMPTY, NONE};
+        }
+    }
+
+    // castling rights
+    if (moving.piece == KING) {
+        if (moving.color == C_WHITE) {
+            board->w_castle_king = false;
+            board->w_castle_queen = false;
+        } else {
+            board->b_castle_king = false;
+            board->b_castle_queen = false;
+        }
+    }
+    if (move.from_sq == 0  || move.to_sq == 0)  board->w_castle_queen = false;
+    if (move.from_sq == 7  || move.to_sq == 7)  board->w_castle_king  = false;
+    if (move.from_sq == 56 || move.to_sq == 56) board->b_castle_queen = false;
+    if (move.from_sq == 63 || move.to_sq == 63) board->b_castle_king  = false;
+
+    // en passant square for next turn
+    if (moving.piece == PAWN && abs(move.to_sq - move.from_sq) == 16) {
+        board->en_passant_sq = (move.from_sq + move.to_sq) / 2;
+    } else {
+        board->en_passant_sq = -1;
+    }
+
+    if (moving.piece == PAWN || captured.piece != EMPTY) {
+        board->num_halfmoves = 0;
+    } else {
+        board->num_halfmoves++;
+    }
+    if (moving.color == C_BLACK) board->num_fullmoves++;
+
+    board->side_to_move = moving.color == C_WHITE ? C_BLACK : C_WHITE;
+
+}
+
 void generate_moves_raw(Board *board) {
     for (int sq = 0; sq < 64; sq++) {
         Piece piece = board->squares[sq];
@@ -53,8 +115,10 @@ void generate_moves_raw(Board *board) {
 }
 
 void generate_moves(Board *board) {
+    ptr = moves;
     generate_moves_raw(board);
     filter_illegal_moves(board);
+    generate_castling_moves(board);
 }
 
 void generate_knight_moves(Board *board, int sq) {
@@ -97,6 +161,18 @@ void generate_sliding_moves(Board *board, int sq, Piece piece) {
     }
 }
 
+static void add_pawn_move(int from, int to) {
+    int rank = to / 8;
+    if (rank == 0 || rank == 7) {
+        *ptr++ = (Move){from, to, QUEEN};
+        *ptr++ = (Move){from, to, ROOK};
+        *ptr++ = (Move){from, to, BISHOP};
+        *ptr++ = (Move){from, to, KNIGHT};
+    } else {
+        *ptr++ = (Move){from, to, EMPTY};
+    }
+}
+
 void generate_pawn_moves(Board *board, int sq) {
     int dir = board->squares[sq].color == C_WHITE ? 1 : -1;
     int start_rank = board->squares[sq].color == C_WHITE ? 1 : 6;
@@ -106,12 +182,12 @@ void generate_pawn_moves(Board *board, int sq) {
     // single push check
     int single = sq + dir * 8;
     if (single >= 0 && single < 64 && board->squares[single].piece == EMPTY) {
-        *ptr++ = (Move){sq, single};
+        add_pawn_move(sq, single);
 
         // check for double push
         int double_push = sq + dir * 16;
         if (rank == start_rank && board->squares[double_push].piece == EMPTY) {
-            *ptr++ = (Move){sq, double_push};
+            add_pawn_move(sq, double_push);
         }
     }
 
@@ -129,12 +205,12 @@ void generate_pawn_moves(Board *board, int sq) {
         Piece target_piece = board->squares[target_sq];
 
         if (target_piece.piece != EMPTY && target_piece.color != board->squares[sq].color) {
-            *ptr++ = (Move){sq, target_sq};
+            add_pawn_move(sq, target_sq);
         }
 
         // en passant
         if (target_sq == board->en_passant_sq) {
-            *ptr++ = (Move){sq, target_sq};
+            add_pawn_move(sq, target_sq);
         }
     }
 }
@@ -157,6 +233,37 @@ void generate_king_moves(Board *board, int sq) {
     }
 }
 
+void generate_castling_moves(Board *board) {
+    ColorType color = board->side_to_move;
+    ColorType enemy = color == C_WHITE ? C_BLACK : C_WHITE;
+    int base = color == C_WHITE ? 0 : 56;
+    int king_sq = base + 4;
+
+    if (board->squares[king_sq].piece != KING) return;
+    if (board->squares[king_sq].color != color) return;
+    if (sq_is_attacked(board, king_sq, enemy)) return;
+
+    bool ks = color == C_WHITE ? board->w_castle_king : board->b_castle_king;
+    bool qs = color == C_WHITE ? board->w_castle_queen : board->b_castle_queen;
+
+    if (ks &&
+        board->squares[base + 5].piece == EMPTY &&
+        board->squares[base + 6].piece == EMPTY &&
+        !sq_is_attacked(board, base + 5, enemy) &&
+        !sq_is_attacked(board, base + 6, enemy)) {
+        *ptr++ = (Move){king_sq, base + 6};
+    }
+
+    if (qs &&
+        board->squares[base + 1].piece == EMPTY &&
+        board->squares[base + 2].piece == EMPTY &&
+        board->squares[base + 3].piece == EMPTY &&
+        !sq_is_attacked(board, base + 3, enemy) &&
+        !sq_is_attacked(board, base + 2, enemy)) {
+        *ptr++ = (Move){king_sq, base + 2};
+    }
+}
+
 void filter_illegal_moves(Board *board) {
     int color = board->side_to_move;
     int num = ptr - moves;
@@ -165,8 +272,7 @@ void filter_illegal_moves(Board *board) {
 
     for (int i = 0; i < num; i++) {
         Board copy = *board;
-        copy.squares[moves[i].to_sq] = copy.squares[moves[i].from_sq];
-        copy.squares[moves[i].from_sq] = (Piece){EMPTY, NONE};
+        apply_move(&copy, moves[i]);
 
         if (!is_in_check(&copy, color)) {
             legal[count++] = moves[i];
@@ -179,7 +285,7 @@ void filter_illegal_moves(Board *board) {
 
 int find_king(Board *board, int color) {
     for (int i = 0; i < 64; i++) {
-        if (board->squares[i].piece == KING && board->squares[i].color == color) return i;
+        if (board->squares[i].piece == KING && (int)board->squares[i].color == color) return i;
     }
     return -1;
 }
@@ -216,16 +322,11 @@ bool is_in_check(Board *board, int color) {
     return sq_is_attacked(board, king_sq, enemy);
 }
 
-bool is_checkmate(Board *board) {
-    ptr = moves;
+GameState get_game_state(Board *board) {
     generate_moves(board);
-    int num = ptr - moves;
-    return num == 0 && is_in_check(board, board->side_to_move);
-}
+    if (ptr != moves) return GAME_ONGOING;
 
-bool is_stalemate(Board *board) {
-    ptr = moves;
-    generate_moves(board);
-    int num = ptr - moves;
-    return num == 0 && !is_in_check(board, board->side_to_move);
+    return is_in_check(board, board->side_to_move)
+        ? GAME_CHECKMATE
+        : GAME_STALEMATE;
 }

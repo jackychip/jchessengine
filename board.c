@@ -50,7 +50,7 @@ void init_board(Board *board) {
     board->b_castle_king = false;
     board->b_castle_queen = false;
 
-    char fen[] = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    char fen[] = "8/P7/8/8/8/8/7k/K7 w - - 0 1";
     load_position_from_fen(board, fen);
 }
 
@@ -119,5 +119,7 @@ void load_position_from_fen(Board *board, char fen[128]) {
 
     token = strtok(NULL, " ");
     board->num_fullmoves = atoi(token);
+
+    board->game_state = GAME_ONGOING;
 
 }
