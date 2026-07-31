@@ -50,7 +50,7 @@ void init_board(Board *board) {
     board->b_castle_king = false;
     board->b_castle_queen = false;
 
-    char fen[] = "8/P7/8/8/8/8/7k/K7 w - - 0 1";
+    char fen[] = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
     load_position_from_fen(board, fen);
 }
 
@@ -122,4 +122,14 @@ void load_position_from_fen(Board *board, char fen[128]) {
 
     board->game_state = GAME_ONGOING;
 
+}
+
+void set_position(Board *board, const char *fen) {
+    for (int i = 0; i < 64; i++) {
+        board->squares[i] = (Piece){EMPTY, NONE};
+    }
+    char buf[128];
+    strncpy(buf, fen, sizeof(buf) - 1);
+    buf[sizeof(buf) - 1] = '\0';
+    load_position_from_fen(board, buf);
 }

@@ -1,13 +1,11 @@
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "board.h"
 #include "rules.h"
 
 #define min(a, b) ((a) < (b) ? (a) : (b))
-
-Move moves[256];
-Move *ptr = moves;
 
 int num_squares_to_edge[64][8];
 
@@ -30,6 +28,10 @@ void precompute_move_data() {
             num_squares_to_edge[sq][7] = min(s, w);
         }
     }
+}
+
+static void add_move(MoveList *list, int from, int to, PieceType promo) {
+    list->moves[list->count++] = (Move){from, to, promo};
 }
 
 void apply_move(Board *board, Move move) {
@@ -94,34 +96,34 @@ void apply_move(Board *board, Move move) {
 
 }
 
-void generate_moves_raw(Board *board) {
+void generate_moves_raw(Board *board, MoveList *list, bool attacks_only) {
+    list->count = 0;
     for (int sq = 0; sq < 64; sq++) {
         Piece piece = board->squares[sq];
         if (piece.piece != EMPTY && piece.color == board->side_to_move) {
             if (piece.piece == QUEEN || piece.piece == BISHOP || piece.piece == ROOK) {
-                generate_sliding_moves(board, sq, piece);
+                generate_sliding_moves(board, list, sq, piece);
             }
             if (piece.piece == KNIGHT) {
-                generate_knight_moves(board, sq);
+                generate_knight_moves(board, list, sq);
             }
             if (piece.piece == PAWN) {  
-                generate_pawn_moves(board, sq);
+                generate_pawn_moves(board, list, sq, attacks_only);
             }
             if (piece.piece == KING) {
-                generate_king_moves(board, sq);
+                generate_king_moves(board, list, sq);
             }
         }
     }
 }
 
-void generate_moves(Board *board) {
-    ptr = moves;
-    generate_moves_raw(board);
-    filter_illegal_moves(board);
-    generate_castling_moves(board);
+void generate_moves(Board *board, MoveList *list) {
+    generate_moves_raw(board, list, false);
+    filter_illegal_moves(board, list);
+    generate_castling_moves(board, list);
 }
 
-void generate_knight_moves(Board *board, int sq) {
+void generate_knight_moves(Board *board, MoveList *list, int sq) {
     int offsets[] = {17, 15, 10, 6, -17, -15, -10, -6};
 
     for (int i = 0; i < 8; i++) {
@@ -135,11 +137,11 @@ void generate_knight_moves(Board *board, int sq) {
 
         if (board->squares[target_sq].color == board->squares[sq].color) continue;
 
-        *ptr++ = (Move){sq, target_sq};
+        add_move(list, sq, target_sq, EMPTY);
     }
 }
 
-void generate_sliding_moves(Board *board, int sq, Piece piece) {
+void generate_sliding_moves(Board *board, MoveList *list, int sq, Piece piece) {
 
     int direction_offsets[] = {8, -8, 1, -1, 9, 7, -7, -9};
 
@@ -153,7 +155,7 @@ void generate_sliding_moves(Board *board, int sq, Piece piece) {
 
             if (piece_on_target_sq.color == piece.color) break;
 
-            *ptr++ = (Move){sq, target_sq};
+            add_move(list, sq, target_sq, EMPTY);
 
             if (piece_on_target_sq.piece != EMPTY) break;
 
@@ -161,35 +163,37 @@ void generate_sliding_moves(Board *board, int sq, Piece piece) {
     }
 }
 
-static void add_pawn_move(int from, int to) {
+static void add_pawn_move(MoveList *list, int from, int to) {
     int rank = to / 8;
     if (rank == 0 || rank == 7) {
-        *ptr++ = (Move){from, to, QUEEN};
-        *ptr++ = (Move){from, to, ROOK};
-        *ptr++ = (Move){from, to, BISHOP};
-        *ptr++ = (Move){from, to, KNIGHT};
+        add_move(list, from, to, QUEEN);
+        add_move(list, from, to, ROOK);
+        add_move(list, from, to, BISHOP);
+        add_move(list, from, to, KNIGHT);
     } else {
-        *ptr++ = (Move){from, to, EMPTY};
+        add_move(list, from, to, EMPTY);
     }
 }
 
-void generate_pawn_moves(Board *board, int sq) {
+void generate_pawn_moves(Board *board, MoveList *list, int sq, bool attacks_only) {
     int dir = board->squares[sq].color == C_WHITE ? 1 : -1;
     int start_rank = board->squares[sq].color == C_WHITE ? 1 : 6;
     int rank = sq / 8;
     int file = sq % 8;
 
-    // single push check
-    int single = sq + dir * 8;
-    if (single >= 0 && single < 64 && board->squares[single].piece == EMPTY) {
-        add_pawn_move(sq, single);
-
-        // check for double push
-        int double_push = sq + dir * 16;
-        if (rank == start_rank && board->squares[double_push].piece == EMPTY) {
-            add_pawn_move(sq, double_push);
+    if (!attacks_only) {
+        int single = sq + dir * 8;
+        if (single >= 0 && single < 64 && board->squares[single].piece == EMPTY) {
+            add_pawn_move(list, sq, single);
+    
+            // check for double push
+            int double_push = sq + dir * 16;
+            if (rank == start_rank && board->squares[double_push].piece == EMPTY) {
+                add_pawn_move(list, sq, double_push);
+            }
         }
     }
+    // single push check
 
     // diagonal captures
     int offsets[] = {dir * 8 - 1, dir * 8 + 1};
@@ -202,20 +206,25 @@ void generate_pawn_moves(Board *board, int sq) {
         int file_diff = abs((target_sq % 8) - file);
         if (file_diff != 1) continue;
 
+        if (attacks_only) {
+            add_move(list, sq, target_sq, EMPTY);
+            continue;
+        }
+
         Piece target_piece = board->squares[target_sq];
 
         if (target_piece.piece != EMPTY && target_piece.color != board->squares[sq].color) {
-            add_pawn_move(sq, target_sq);
+            add_pawn_move(list, sq, target_sq);
         }
 
         // en passant
         if (target_sq == board->en_passant_sq) {
-            add_pawn_move(sq, target_sq);
+            add_pawn_move(list, sq, target_sq);
         }
     }
 }
 
-void generate_king_moves(Board *board, int sq) {
+void generate_king_moves(Board *board, MoveList *list, int sq) {
     int offsets[] = {8, -8, 1, -1, 9, 7, -7, -9};
 
     for (int i = 0; i < 8; i++) {
@@ -229,11 +238,11 @@ void generate_king_moves(Board *board, int sq) {
 
         if (board->squares[target_sq].color == board->squares[sq].color) continue;
 
-        *ptr++ = (Move){sq, target_sq};
+        add_move(list, sq, target_sq, EMPTY);
     }
 }
 
-void generate_castling_moves(Board *board) {
+void generate_castling_moves(Board *board, MoveList *list) {
     ColorType color = board->side_to_move;
     ColorType enemy = color == C_WHITE ? C_BLACK : C_WHITE;
     int base = color == C_WHITE ? 0 : 56;
@@ -251,7 +260,7 @@ void generate_castling_moves(Board *board) {
         board->squares[base + 6].piece == EMPTY &&
         !sq_is_attacked(board, base + 5, enemy) &&
         !sq_is_attacked(board, base + 6, enemy)) {
-        *ptr++ = (Move){king_sq, base + 6};
+        add_move(list, king_sq, base + 6, EMPTY); 
     }
 
     if (qs &&
@@ -260,27 +269,24 @@ void generate_castling_moves(Board *board) {
         board->squares[base + 3].piece == EMPTY &&
         !sq_is_attacked(board, base + 3, enemy) &&
         !sq_is_attacked(board, base + 2, enemy)) {
-        *ptr++ = (Move){king_sq, base + 2};
+        add_move(list, king_sq, base + 2, EMPTY);
     }
 }
 
-void filter_illegal_moves(Board *board) {
+void filter_illegal_moves(Board *board, MoveList *list) {
     int color = board->side_to_move;
-    int num = ptr - moves;
-    Move legal[256];
     int count = 0;
 
-    for (int i = 0; i < num; i++) {
+    for (int i = 0; i < list->count; i++) {
         Board copy = *board;
-        apply_move(&copy, moves[i]);
+        apply_move(&copy, list->moves[i]);
 
         if (!is_in_check(&copy, color)) {
-            legal[count++] = moves[i];
+            list->moves[count++] = list->moves[i];
         }
     }
 
-    memcpy(moves, legal, count * sizeof(Move));
-    ptr = moves + count;
+    list->count = count;
 }
 
 int find_king(Board *board, int color) {
@@ -291,29 +297,53 @@ int find_king(Board *board, int color) {
 }
 
 bool sq_is_attacked(Board *board, int sq, int by_color) {
-    Move saved[256];
-    int count = ptr - moves;
-    memcpy(saved, moves, count * sizeof(Move));
-    Move *saved_ptr = ptr;
+    if (sq < 0) return false;
 
-    Board copy = *board;
-    copy.side_to_move = by_color;
-    ptr = moves;
-    generate_moves_raw(&copy);
+    // knights
+    static const int knight_offsets[8] = {17, 15, 10, 6, -17, -15, -10, -6};
+    for (int i = 0; i < 8; i++) {
+        int t = sq + knight_offsets[i];
+        if (t < 0 || t > 63) continue;
 
-    bool attacked = false;
-    int num = ptr - moves;
-    for (int i = 0; i < num; i++) {
-        if (moves[i].to_sq == sq) {
-            attacked = true;
-            break;
+        int file_diff = abs((t % 8) - (sq % 8));
+        if (file_diff != 1 && file_diff != 2) continue;
+
+        Piece p = board->squares[t];
+        if (p.piece == KNIGHT && p.color == by_color) return true;
+    }
+
+    // rays: 0-3 orthogonal, 4-7 diagonal (same order as num_squares_to_edge)
+    static const int dir_offsets[8] = {8, -8, 1, -1, 9, 7, -7, -9};
+
+    for (int d = 0; d < 8; d++) {
+        bool diagonal = d >= 4;
+        int limit = num_squares_to_edge[sq][d];
+
+        for (int i = 0; i < limit; i++) {
+            int t = sq + dir_offsets[d] * (i + 1);
+            Piece p = board->squares[t];
+
+            if (p.piece == EMPTY) continue;
+            if (p.color != by_color) break;   // enemy blocker
+
+            if (p.piece == QUEEN) return true;
+            if (!diagonal && p.piece == ROOK) return true;
+            if (diagonal && p.piece == BISHOP) return true;
+
+            if (i == 0) {
+                if (p.piece == KING) return true;
+                if (diagonal && p.piece == PAWN) {
+                    // a white pawn must be south of sq to attack it, black north
+                    if (by_color == C_WHITE && (d == 6 || d == 7)) return true;
+                    if (by_color == C_BLACK && (d == 4 || d == 5)) return true;
+                }
+            }
+
+            break; // any other piece blocks the ray
         }
     }
 
-    memcpy(moves, saved, count * sizeof(Move));
-    ptr = saved_ptr;
-
-    return attacked;
+    return false;
 }
 
 bool is_in_check(Board *board, int color) {
@@ -323,10 +353,14 @@ bool is_in_check(Board *board, int color) {
 }
 
 GameState get_game_state(Board *board) {
-    generate_moves(board);
-    if (ptr != moves) return GAME_ONGOING;
+    MoveList list;
+    generate_moves(board, &list);
 
-    return is_in_check(board, board->side_to_move)
-        ? GAME_CHECKMATE
-        : GAME_STALEMATE;
+    if (list.count == 0) {
+        return is_in_check(board, board->side_to_move) ? GAME_CHECKMATE : GAME_STALEMATE;
+    }
+
+    // add drawing material and fifty move rule
+
+    return GAME_ONGOING;
 }

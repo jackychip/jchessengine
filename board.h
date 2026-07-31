@@ -32,6 +32,7 @@ typedef struct {
 
 void init_board(Board *board);
 void load_position_from_fen(Board *board, char fen[128]);
+void set_position(Board *board, const char *fen);
 int get_piece_from_char(char c);
 
 #endif

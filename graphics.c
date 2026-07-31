@@ -5,12 +5,12 @@
 #include "graphics.h"
 #include "raylib.h"
 #include "board.h"
-#include "rules.h"
 
 const int SCREEN_HEIGHT = 600;
 const int SCREEN_WIDTH = 600;
 const int PIECE_SIZE = 65;
 
+static MoveList legal_moves;
 InputState input_state = { 0, -1, {EMPTY, NONE}, false, {0, 0, EMPTY} };
 Texture2D piece_textures[3][7];
 
@@ -87,7 +87,7 @@ void handle_input(Board *board) {
             input_state.from_square = square;
             input_state.held_piece = piece;
 
-            generate_moves(board);
+            generate_moves(board, &legal_moves);
 
             // board->squares[square] = (Piece){EMPTY, NONE};
         }
@@ -97,14 +97,14 @@ void handle_input(Board *board) {
         input_state.dragging = 0;
 
         if (in_bounds) {
-            int num_moves = ptr - moves;
-            for (int i = 0; i < num_moves; i++) {
-                if (moves[i].from_sq == input_state.from_square && moves[i].to_sq == square) {
-                    if (moves[i].promotion != EMPTY) {
+            for (int i = 0; i < legal_moves.count; i++) {
+                Move m = legal_moves.moves[i];
+                if (m.from_sq == input_state.from_square && m.to_sq == square) {
+                    if (m.promotion != EMPTY) {
                         input_state.promoting = true;
-                        input_state.pending_move = moves[i];
+                        input_state.pending_move = m;
                     } else {
-                        apply_move(board, moves[i]);
+                        apply_move(board, m);
                         board->game_state = get_game_state(board);
                     }
                     break;
@@ -114,7 +114,7 @@ void handle_input(Board *board) {
 
         input_state.held_piece = (Piece){EMPTY, NONE};
         input_state.from_square = -1;
-        ptr = moves;
+        legal_moves.count = 0;
     }
 }
 
@@ -131,14 +131,13 @@ void draw_board(Board *board) {
     }
 
     if (input_state.dragging) {
-        int num_moves = ptr - moves;
-        for (int i = 0; i < num_moves; i++) {
-            if (moves[i].from_sq == input_state.from_square) {
-                int to = moves[i].to_sq;
+        for (int i = 0; i < legal_moves.count; i++) {
+            if (legal_moves.moves[i].from_sq == input_state.from_square) {
+                int to = legal_moves.moves[i].to_sq;
 
                 bool already = false;
                 for (int j = 0; j < i; j++) {
-                    if (moves[j].from_sq == input_state.from_square && moves[j].to_sq == to) {
+                    if (legal_moves.moves[j].from_sq == input_state.from_square && legal_moves.moves[j].to_sq == to) {
                         already = true;
                         break;
                     }

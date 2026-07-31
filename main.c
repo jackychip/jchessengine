@@ -1,11 +1,21 @@
+#include <stdio.h>
+#include <string.h>
 #include "board.h"
 #include "graphics.h"
 #include "raylib.h"
 #include "rules.h"
+#include "perft.h"
 
-int main(void)
+int main(int argc, char** argv)
 {   
+    precompute_move_data();
+
     Board board;
+
+    if (argc > 1 && strcmp(argv[1], "perft") == 0) {
+        run_perft_tests();
+        return 0;
+    }
     
     InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "jchess");
     

@@ -5,7 +5,7 @@ CC = clang
 CFLAGS = -Wall -Wextra -std=c99 -I$(BREW_PREFIX)/include
 LDFLAGS = -L$(BREW_PREFIX)/lib -lraylib -framework OpenGL -framework Cocoa -framework IOKit
 
-SRC = main.c board.c graphics.c rules.c
+SRC = main.c board.c graphics.c rules.c perft.c
 
 all: $(TARGET)
 
