@@ -3,6 +3,7 @@
 #include <string.h>
 #include <ctype.h>
 #include "raylib.h"
+#include "zobrist.h"
 #include "board.h"
 
 void init_board(Board *board) {
@@ -132,4 +133,5 @@ void set_position(Board *board, const char *fen) {
     strncpy(buf, fen, sizeof(buf) - 1);
     buf[sizeof(buf) - 1] = '\0';
     load_position_from_fen(board, buf);
+    board->hash = compute_hash(board);
 }

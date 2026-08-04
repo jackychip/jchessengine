@@ -4,6 +4,7 @@
 #include <string.h>
 #include "board.h"
 #include "rules.h"
+#include "zobrist.h"
 
 #define min(a, b) ((a) < (b) ? (a) : (b))
 
@@ -93,6 +94,7 @@ void apply_move(Board *board, Move move) {
     if (moving.color == C_BLACK) board->num_fullmoves++;
 
     board->side_to_move = moving.color == C_WHITE ? C_BLACK : C_WHITE;
+    board->hash = compute_hash(board);
 
 }
 
@@ -312,7 +314,7 @@ bool sq_is_attacked(Board *board, int sq, int by_color) {
         if (p.piece == KNIGHT && p.color == by_color) return true;
     }
 
-    // rays: 0-3 orthogonal, 4-7 diagonal (same order as num_squares_to_edge)
+    // 0-3 orthogonal, 4-7 diagonal (same order as num_squares_to_edge)
     static const int dir_offsets[8] = {8, -8, 1, -1, 9, 7, -7, -9};
 
     for (int d = 0; d < 8; d++) {
@@ -352,6 +354,17 @@ bool is_in_check(Board *board, int color) {
     return sq_is_attacked(board, king_sq, enemy);
 }
 
+static bool insufficient_material(Board *board) {
+    int minors = 0;
+    for (int i = 0; i < 64; i++) {
+        PieceType p = board->squares[i].piece;
+        if (p == EMPTY || p == KING) continue;
+        if (p == PAWN || p == ROOK || p == QUEEN) return false;
+        minors++;
+    }
+    return minors <= 1;
+}
+
 GameState get_game_state(Board *board) {
     MoveList list;
     generate_moves(board, &list);
@@ -360,7 +373,8 @@ GameState get_game_state(Board *board) {
         return is_in_check(board, board->side_to_move) ? GAME_CHECKMATE : GAME_STALEMATE;
     }
 
-    // add drawing material and fifty move rule
+    if (insufficient_material(board)) return GAME_DRAW_MATERIAL;
+    if (board->num_halfmoves >= 100) return GAME_DRAW_FIFTY;
 
     return GAME_ONGOING;
 }

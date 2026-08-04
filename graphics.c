@@ -5,6 +5,7 @@
 #include "graphics.h"
 #include "raylib.h"
 #include "board.h"
+#include "search.h"
 
 const int SCREEN_HEIGHT = 600;
 const int SCREEN_WIDTH = 600;
@@ -105,7 +106,10 @@ void handle_input(Board *board) {
                         input_state.pending_move = m;
                     } else {
                         apply_move(board, m);
-                        board->game_state = get_game_state(board);
+                        rep_push(board->hash);
+                        board->game_state = is_repetition(board, 0)
+                            ? GAME_DRAW_REPETITION
+                            : get_game_state(board);
                     }
                     break;
                 }
@@ -193,9 +197,17 @@ void draw_board(Board *board) {
     }
 
     if (board->game_state != GAME_ONGOING) {
-        const char *text = board->game_state == GAME_STALEMATE
-            ? "Stalemate"
-            : (board->side_to_move == C_WHITE ? "Black wins" : "White wins");
+        const char *text;
+        switch (board->game_state) {
+            case GAME_CHECKMATE:
+                text = board->side_to_move == C_WHITE ? "Black wins" : "White wins";
+                break;
+            case GAME_STALEMATE:       text = "Stalemate"; break;
+            case GAME_DRAW_REPETITION: text = "Draw - repetition"; break;
+            case GAME_DRAW_FIFTY:      text = "Draw - 50 move rule"; break;
+            case GAME_DRAW_MATERIAL:   text = "Draw - insufficient material"; break;
+            default:                   text = ""; break;
+        }
 
         DrawRectangle(0, SCREEN_HEIGHT / 2 - 40, SCREEN_WIDTH, 80, (Color){0, 0, 0, 180});
         int w = MeasureText(text, 40);
